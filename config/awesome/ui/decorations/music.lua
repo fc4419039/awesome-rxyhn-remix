@@ -130,7 +130,7 @@ local function create_slider_widget(slider_color)
                 right = dpi(6),
             },
             forced_width  = dpi(60),
-            forced_height = dpi(10),
+            forced_height = dpi(4),
             shape         = gears.shape.rounded_bar,
             bar_shape     = gears.shape.rounded_bar,
             color = slider_color,

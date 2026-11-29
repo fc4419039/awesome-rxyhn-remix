@@ -42,7 +42,7 @@ local function create_slider_widget(slider_color)
             bar_shape = gears.shape.rounded_rect,
             widget = wibox.widget.progressbar
         },
-        forced_width = dpi(4),
+        forced_width = dpi(2),
         forced_height = dpi(145),
         direction = "east",
         widget = wibox.container.rotate
