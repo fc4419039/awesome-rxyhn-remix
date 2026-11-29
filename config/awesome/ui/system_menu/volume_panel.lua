@@ -212,7 +212,7 @@ local function make_brightness_row(panel_w)
 
     local slider = wibox.widget{
         bar_shape = helpers.rrect(dpi(4)),
-        bar_height = dpi(6),
+        bar_height = dpi(3),
         bar_color = beautiful.darker_bg,
         bar_active_color = beautiful.xcolor5,
         handle_shape = gears.shape.circle,
@@ -324,7 +324,7 @@ local function make_color_temp_row(panel_w)
 
     local slider = wibox.widget{
         bar_shape = helpers.rrect(dpi(4)),
-        bar_height = dpi(6),
+        bar_height = dpi(3),
         bar_color = beautiful.darker_bg,
         bar_active_color = beautiful.xcolor6,
         handle_shape = gears.shape.circle,
@@ -443,7 +443,7 @@ local function make_row(name, color, vol, muted, set_vol, toggle_mute)
 
     local slider = wibox.widget{
         bar_shape = helpers.rrect(dpi(4)),
-        bar_height = dpi(6),
+        bar_height = dpi(3),
         bar_color = beautiful.darker_bg,
         bar_active_color = color,
         handle_shape = gears.shape.circle,
