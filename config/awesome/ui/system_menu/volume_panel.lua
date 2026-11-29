@@ -744,8 +744,15 @@ function refresh()
             beautiful.xcolor4,
             sink_vol("system_sink"),
             sink_muted("system_sink"),
-            function(v) awful.spawn.with_shell("pactl set-sink-volume system_sink " .. v .. "% 2>/dev/null || true") end,
-            function() awful.spawn.with_shell("pactl set-sink-mute system_sink toggle 2>/dev/null || true") end
+            function(v)
+                awful.spawn.with_shell("pactl set-sink-volume system_sink " .. v .. "% 2>/dev/null || true")
+                awesome.emit_signal("signal::volume", v, sink_muted("system_sink"))
+            end,
+            function()
+                local was_muted = sink_muted("system_sink")
+                awful.spawn.with_shell("pactl set-sink-mute system_sink toggle 2>/dev/null || true")
+                awesome.emit_signal("signal::volume", sink_vol("system_sink"), not was_muted)
+            end
         ))
 
         rows_container:add(make_row(
@@ -753,8 +760,15 @@ function refresh()
             beautiful.xcolor6,
             sink_vol("notifications"),
             sink_muted("notifications"),
-            function(v) awful.spawn.with_shell("pactl set-sink-volume notifications " .. v .. "% 2>/dev/null || true") end,
-            function() awful.spawn.with_shell("pactl set-sink-mute notifications toggle 2>/dev/null || true") end
+            function(v)
+                awful.spawn.with_shell("pactl set-sink-volume notifications " .. v .. "% 2>/dev/null || true")
+                awesome.emit_signal("signal::notifications_volume", v, sink_muted("notifications"))
+            end,
+            function()
+                local was_muted = sink_muted("notifications")
+                awful.spawn.with_shell("pactl set-sink-mute notifications toggle 2>/dev/null || true")
+                awesome.emit_signal("signal::notifications_volume", sink_vol("notifications"), not was_muted)
+            end
         ))
 
         -- Application volumes
@@ -785,8 +799,15 @@ function refresh()
                     beautiful.xcolor3,
                     app.vol,
                     app.muted,
-                    function(v) awful.spawn.with_shell("pactl set-sink-input-volume " .. app.id .. " " .. v .. "% 2>/dev/null || true") end,
-                    function() awful.spawn.with_shell("pactl set-sink-input-mute " .. app.id .. " toggle 2>/dev/null || true") end
+                    function(v)
+                        awful.spawn.with_shell("pactl set-sink-input-volume " .. app.id .. " " .. v .. "% 2>/dev/null || true")
+                        awesome.emit_signal("signal::app_volume", v, app.muted, name)
+                    end,
+                    function()
+                        local was_muted = app.muted
+                        awful.spawn.with_shell("pactl set-sink-input-mute " .. app.id .. " toggle 2>/dev/null || true")
+                        awesome.emit_signal("signal::app_volume", app.vol, not was_muted, name)
+                    end
                 ))
             end
         end

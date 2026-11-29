@@ -37,6 +37,13 @@ local pop_bar = wibox.widget {
     widget = wibox.widget.progressbar
 }
 
+local pop_label = wibox.widget{
+    markup = "",
+    font = beautiful.font_name .. "bold 10",
+    align = "center",
+    widget = wibox.widget.textbox
+}
+
 local pop = wibox({
     type = "dock",
     screen = awful.screen.focused(),
@@ -57,6 +64,7 @@ local pop_content = wibox.widget{
             pop_icon,
             nil
         },
+        pop_label,
         layout = wibox.layout.fixed.vertical
     },
     {
@@ -99,6 +107,7 @@ end
 local vol_first_time = true
 awesome.connect_signal("signal::volume", function(value, muted)
     local icon = beautiful.volume_icon
+    pop_label.markup = helpers.colorize_text("Sistema", beautiful.pop_vol_color)
 
     if vol_first_time then
         vol_first_time = false
@@ -122,6 +131,7 @@ end)
 
 awesome.connect_signal("signal::notifications_volume", function(value, muted)
     local icon = beautiful.notification_bell_icon
+    pop_label.markup = helpers.colorize_text("Notificaciones", beautiful.pop_brightness_color)
     if muted then
         icon = gears.color.recolor_image(icon, beautiful.xcolor8)
         pop_bar.color = beautiful.xcolor8
@@ -134,8 +144,25 @@ awesome.connect_signal("signal::notifications_volume", function(value, muted)
     toggle_pop()
 end)
 
+awesome.connect_signal("signal::app_volume", function(value, muted, name)
+    local icon = beautiful.volume_icon
+    local color = beautiful.xcolor3
+    if muted then
+        icon = gears.color.recolor_image(beautiful.volume_muted_icon, beautiful.xcolor8)
+        color = beautiful.xcolor8
+    else
+        icon = gears.color.recolor_image(icon, color)
+    end
+    pop_bar.color = color
+    pop_bar.value = value or 0
+    pop_icon.icon.image = icon
+    pop_label.markup = helpers.colorize_text(name or "Aplicación", color)
+    toggle_pop()
+end)
+
 awesome.connect_signal("signal::brightness", function(value)
     local icon = beautiful.brightness_icon
+    pop_label.markup = helpers.colorize_text("Brillo", beautiful.pop_brightness_color)
 
     if value ~= 0 then
         local bri_icon = gears.color.recolor_image(icon, beautiful.pop_brightness_color)
