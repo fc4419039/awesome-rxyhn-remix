@@ -1,5 +1,6 @@
 -- Standard awesome library
 local gears = require("gears")
+local gfs = require("gears.filesystem")
 local awful = require("awful")
 
 -- Theme handling library
@@ -22,8 +23,8 @@ local pop_icon = wibox.widget{
 		resize = true,
 		widget = wibox.widget.imagebox
 	},
-	forced_height = dpi(100),
-	top = dpi(28),
+	forced_height = dpi(72),
+	top = dpi(18),
 	widget = wibox.container.margin
 }
 
@@ -34,23 +35,66 @@ local pop_bar = wibox.widget {
     color = beautiful.bg_accent,
     shape = gears.shape.rounded_bar,
     bar_shape = gears.shape.rounded_bar,
+    forced_height = dpi(8),
+    forced_width = dpi(120),
     widget = wibox.widget.progressbar
 }
 
 local pop_label = wibox.widget{
     markup = "",
-    font = beautiful.font_name .. "bold 10",
+    font = beautiful.font_name .. "bold 9",
     align = "center",
     widget = wibox.widget.textbox
 }
 
+local ICON_DIR = gfs.get_configuration_dir() .. "theme/assets/icons/"
+local app_icons = {
+    mpd = "no_music.png",
+    music = "no_music.png",
+    opencode = "opencode.png",
+    ollama = "ollama.png",
+    aider = "aider.png",
+    pacman = "pacman.png",
+    awesome = "awesome.png"
+}
+local app_colors = {
+    beautiful.xcolor9, beautiful.xcolor10, beautiful.xcolor11,
+    beautiful.xcolor12, beautiful.xcolor13, beautiful.xcolor14
+}
+
+local function app_key(name)
+    return (name or ""):lower()
+end
+
+local function app_icon(name)
+    local key = app_key(name)
+    for pattern, file in pairs(app_icons) do
+        if key:find(pattern, 1, true) then
+            return gears.surface.load_uncached(ICON_DIR .. file)
+        end
+    end
+    return beautiful.volume_icon
+end
+
+local function app_color(name)
+    local key = app_key(name)
+    if key:find("mpd", 1, true) or key:find("music", 1, true) then
+        return beautiful.xcolor9
+    end
+    local sum = 0
+    for i = 1, #key do
+        sum = (sum + key:byte(i)) % #app_colors
+    end
+    return app_colors[sum + 1]
+end
+
 local pop = wibox({
-    type = "dock",
+    type = "utility",
     screen = awful.screen.focused(),
     height = beautiful.pop_size,
     width = beautiful.pop_size,
     shape = helpers.rrect(beautiful.pop_border_radius - 1),
-    bg = "#0d0d1ab3",
+    bg = "#0d0d1a99",
     ontop = true,
     visible = false
 })
@@ -69,7 +113,7 @@ local pop_content = wibox.widget{
     },
     {
         pop_bar,
-        margins = dpi(28),
+        margins = dpi(20),
         widget = wibox.container.margin
     },
     layout = wibox.layout.align.vertical
@@ -79,7 +123,7 @@ local pop_stack = pop_content
 
 pop:setup {
     pop_stack,
-    bg = "#0d0d1ab3",
+    bg = "#0d0d1a99",
     shape = helpers.rrect(beautiful.pop_border_radius),
     widget = wibox.container.background
 }
@@ -145,10 +189,10 @@ awesome.connect_signal("signal::notifications_volume", function(value, muted)
 end)
 
 awesome.connect_signal("signal::app_volume", function(value, muted, name)
-    local icon = beautiful.volume_icon
-    local color = beautiful.xcolor3
+    local icon = app_icon(name)
+    local color = app_color(name)
     if muted then
-        icon = gears.color.recolor_image(beautiful.volume_muted_icon, beautiful.xcolor8)
+        icon = gears.color.recolor_image(icon, beautiful.xcolor8)
         color = beautiful.xcolor8
     else
         icon = gears.color.recolor_image(icon, color)
@@ -162,12 +206,12 @@ end)
 
 awesome.connect_signal("signal::brightness", function(value)
     local icon = beautiful.brightness_icon
-    pop_label.markup = helpers.colorize_text("Brillo", beautiful.pop_brightness_color)
+    local color = beautiful.xcolor11
+    pop_label.markup = helpers.colorize_text("Brillo", color)
 
     if value ~= 0 then
-        local bri_icon = gears.color.recolor_image(icon, beautiful.pop_brightness_color)
-        icon = bri_icon
-        pop_bar.color = beautiful.pop_brightness_color
+        icon = gears.color.recolor_image(icon, color)
+        pop_bar.color = color
     else
         local bri_icon = gears.color.recolor_image(icon, beautiful.xcolor8)
         icon = bri_icon
