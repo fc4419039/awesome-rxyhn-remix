@@ -138,7 +138,7 @@ while :; do
     break
 done
 
-sudo timedatectl set-timezone "$zone" 2>/dev/null
+sudo /usr/local/lib/awesome-menu-admin/system-menu-admin.sh tz "$zone" 2>/dev/null
 result=$?
 if [ $result -eq 0 ]; then
     new_tz=$(timedatectl show --property=Timezone --value 2>/dev/null)

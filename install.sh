@@ -1386,31 +1386,18 @@ fi
 echo ""
 
 # =====================================================================
-# 1️⃣1️⃣b PERMITIR SUDO SIN CONTRASEÑA PARA EL MENÚ DEL SISTEMA
+# 1️⃣1️⃣b INSTALAR HELPER RESTRINGIDO PARA EL MENÚ DEL SISTEMA
 # =====================================================================
-# El system_menu (idioma, distribución de teclado, zona horaria, apagado,
-# bloqueo, limpieza) lanza `sudo localectl`, `sudo timedatectl` y
-# `sudo systemctl` desde rofi. Desde ahí NO hay TTY para pedir la
-# contraseña → en una instalación limpia falla silenciosamente.
-# Estas reglas replican lo que ya está funcionando en el sistema de origen.
-if [ -n "$USER" ] && command -v sudo &> /dev/null && ( [ -x /usr/bin/localectl ] || [ -x /usr/bin/systemctl ] ); then
-    echo -e "${YELLOW}🔐 Permitiendo al usuario $USER usar localectl/timedatectl/systemctl sin contraseña (para el system_menu)...${NC}"
-    sudo mkdir -p /etc/sudoers.d 2>/dev/null || true
-    SUDOERS_FILE="/etc/sudoers.d/99-awesome-menu"
-    RULE=$(cat <<EOF
-$USER ALL=(ALL) NOPASSWD: /usr/bin/timedatectl
-$USER ALL=(ALL) NOPASSWD: /usr/bin/localectl
-$USER ALL=(ALL) NOPASSWD: /usr/bin/systemctl
-$USER ALL=(ALL) NOPASSWD: /usr/bin/localedef
-$USER ALL=(ALL) NOPASSWD: /usr/bin/locale-gen
-EOF
-)
-    sudo bash -c "printf '%s\n' '$RULE' > '$SUDOERS_FILE'" 2>/dev/null \
-        && sudo chmod 440 "$SUDOERS_FILE" \
-        && sudo visudo -cf "$SUDOERS_FILE" &>/dev/null \
-        && echo -e "${GREEN}✓ Regla NOPASSWD creada: $SUDOERS_FILE${NC}" \
-        || echo -e "${YELLOW}⚠️  No se pudo escribir el sudoers (¿sudo pide contraseña y no hay terminal?)."
-    echo -e "    Hazlo manualmente una vez: echo -e '$RULE' | sudo tee /etc/sudoers.d/99-awesome-menu \&\& sudo chmod 440 /etc/sudoers.d/99-awesome-menu"
+if [ -n "$USER" ] && command -v sudo &> /dev/null; then
+    echo -e "${YELLOW}🔐 Instalando helper con lista blanca para el menú del sistema...${NC}"
+    ADMIN_INSTALLER="$HOME/.config/awesome/scripts/install-system-menu-admin.sh"
+    if [ -f "$ADMIN_INSTALLER" ]; then
+        sudo bash "$ADMIN_INSTALLER" "$USER" \
+            && echo -e "${GREEN}✓ Helper y sudoers restringidos instalados${NC}" \
+            || echo -e "${YELLOW}⚠️  No se pudo instalar el helper; ejecútalo manualmente con sudo${NC}"
+    else
+        echo -e "${YELLOW}⚠️  Falta $ADMIN_INSTALLER${NC}"
+    fi
 fi
 
 echo ""
@@ -1523,9 +1510,8 @@ echo -e "${YELLOW}📝 PRÓXIMOS PASOS:${NC}"
 echo "1. Recarga las variables de entorno:"
 echo -e "   ${GREEN}source ~/.zshrc${NC}"
 echo ""
-echo "2. Configura OpenWeatherMap (opcional):"
-echo -e "   ${GREEN}Edit: ~/.config/awesome/rc.lua${NC}"
-echo "   Set: openweathermap_key y openweathermap_city_id"
+echo "2. Clima (sin configuración):"
+echo -e "   ${GREEN}El widget usa Open-Meteo + geolocalización por IP, sin API key.${NC}"
 echo ""
 echo "3. Control de volumen:"
 echo "   El script notif-sink-setup.sh (autostart) crea sinks"

@@ -31,7 +31,7 @@
 </h1>
 
 <p align="center">
-  <i>rxyhn's legendary dotfiles — recovered, rebuilt on modern AwesomeWM APIs, bugs fixed, and extended with useful extras. <b>Works on any Linux distro</b>: Arch, Debian/Ubuntu, Fedora, openSUSE and NixOS — with both <b>AwesomeWM stable (4.3)</b> and <b>AwesomeWM-git</b>.</i>
+  <i>rxyhn's legendary dotfiles — recovered from a broken snapshot, rebuilt on modern AwesomeWM APIs, bugs fixed, and extended with useful extras. Tested on Arch; package detection for Debian/Ubuntu, Fedora and openSUSE; NixOS needs declarative deps (docs/deps-nixos.txt). Compatible with <b>AwesomeWM stable (4.3)</b> and <b>AwesomeWM-git</b>.</i>
 </p>
 
 <br>
@@ -166,12 +166,13 @@
 | `Alt+Tab` | Window switcher |
 | `Mod+e` | Desktop Overview |
 | `Mod+Shift+v` | Clipboard history |
-| `Mod+s` / `Mod+Shift+s` / `Mod+Space` | Tile / floating / next layout |
+| `Mod+t` / `Mod+Shift+s` / `Mod+Space` | Tile / floating / next layout (`Mod+Shift+Space` previous) |
+| `Mod+s` | System menu |
 | `Mod+q` | Close window |
 | `Mod+f` | File manager |
 | `Ctrl+F` | Toggle wibar |
-| `Mod+[1-5]` / `Mod+Shift+[1-5]` | Switch / move to tag |
-| `Mod+Arrow` / `Mod+Shift+Arrow` | Directional focus / swap |
+| `Mod+[1-5]` / `Mod+Ctrl+[1-5]` / `Mod+Shift+[1-5]` / `Mod+Ctrl+Shift+[1-5]` | View / toggle tag / move client / toggle client on tag |
+| `Mod+Arrow` / `Mod+j/k` / `Mod+Shift+j/k` | Directional focus / focus by index / swap by index |
 | `Mod+=/-` | Adjust useless gap |
 | `Mod+x` | Color picker |
 | `Mod+i` / `Mod+o` | Spotify / Opera GX |
@@ -260,12 +261,13 @@ bash ~/.config/awesome/tests/run_tests.sh             # 36 tests pass
 | `Alt+Tab` | Window switcher |
 | `Mod+e` | Desktop Overview |
 | `Mod+Shift+v` | Historial del portapapeles |
-| `Mod+s` / `Mod+Shift+s` / `Mod+Space` | Tile / floating / siguiente layout |
+| `Mod+t` / `Mod+Shift+s` / `Mod+Space` | Tile / floating / siguiente layout (`Mod+Shift+Space` anterior) |
+| `Mod+s` | Menú del sistema |
 | `Mod+q` | Cerrar ventana |
 | `Mod+f` | Explorador de archivos |
 | `Ctrl+F` | Ocultar/mostrar wibar |
-| `Mod+[1-5]` / `Mod+Shift+[1-5]` | Cambiar / mover a tag |
-| `Mod+Arrow` / `Mod+Shift+Arrow` | Foco / intercambio direccional |
+| `Mod+[1-5]` / `Mod+Ctrl+[1-5]` / `Mod+Shift+[1-5]` / `Mod+Ctrl+Shift+[1-5]` | Ver / alternar tag / mover cliente / alternar cliente en tag |
+| `Mod+Arrow` / `Mod+j/k` / `Mod+Shift+j/k` | Foco direccional / foco por índice / intercambio por índice |
 | `Mod+=/-` | Ajustar useless gap |
 | `Mod+x` | Selector de color |
 | `Mod+i` / `Mod+o` | Spotify / Opera GX |
@@ -320,12 +322,12 @@ chmod +x install.sh
 >
 > El instalador es **inteligente**: detecta paquetes ya instalados y los omite, no reconfigura lo ya configurado y no vuelve a clonar ni instalar mscdown si ya está presente.
 >
-> 🖥️ **Works on any distro** — it auto-detects your OS and uses the right package manager (`pacman` / `apt` / `dnf` / `zypper` / NixOS). Compatible with both **AwesomeWM stable (4.3)** and **AwesomeWM-git**. Verified on Arch, Debian/Ubuntu, Fedora, openSUSE and NixOS.
+> 🖥️ **Distro support** — auto-detects `pacman` / `apt` / `dnf` / `zypper`; verified on Arch, with best-effort support for Debian/Ubuntu, Fedora and openSUSE. NixOS skips package installation: see `docs/deps-nixos.txt`. Compatible with **AwesomeWM stable (4.3)** and **AwesomeWM-git**.
 >
-> 🖥️ **Funciona en cualquier distro** — detecta tu sistema y usa el gestor correcto (`pacman` / `apt` / `dnf` / `zypper` / NixOS). Compatible con **AwesomeWM estable (4.3)** y **AwesomeWM-git**. Probado en Arch, Debian/Ubuntu, Fedora, openSUSE y NixOS.
+> 🖥️ **Soporte de distro** — detecta `pacman` / `apt` / `dnf` / `zypper`; verificado en Arch, con soporte aproximado para Debian/Ubuntu, Fedora y openSUSE. En NixOS no instala paquetes: ver `docs/deps-nixos.txt`. Compatible con **AwesomeWM estable (4.3)** y **AwesomeWM-git**.
 >
-> ⚠️ `sudo` is only required for the SDDM theme installation.
-> ⚠️ El script requiere `sudo` solo para instalar el tema SDDM.
+> ⚠️ `sudo` is used for the SDDM theme, fonts, and the restricted system-menu helper.
+> ⚠️ `sudo` se usa para el tema SDDM, las fuentes y el helper restringido del menú del sistema.
 
 <br>
 
@@ -722,13 +724,15 @@ El hook hace exactamente lo mismo que `sudo grub-mkconfig -o /boot/grub/grub.cfg
 
 ## 🙏 Credits / Créditos
 
-**rxyhn** — Original design • **Alpharivs** — Base fork • **s4vitar** — Zsh config • **ChocolateBread799**, **JavaCafe01** — Original contributions
+**rxyhn** — Original design • **Alpharivs** — Snapshot that kept the files (already broken) • **s4vitar** — Zsh config • **ChocolateBread799**, **JavaCafe01** — Original contributions
 
 | Source | Description |
 |---|---|
 | [rxyhn](https://github.com/rxyhn) (original, deleted) | Original AwesomeWM dotfiles |
-| [Alpharivs](https://github.com/Alpharivs/dotfiles) | Base fork used for this remix |
+| [Alpharivs](https://github.com/Alpharivs/dotfiles) | Snapshot that preserved the original files (no longer booted) |
 | [s4vitar](https://github.com/s4vitar) | Zsh configuration |
+
+This remix was rebuilt from that non-booting snapshot; everything after the imported baseline (`e26f4a3`) is maintenance and new work by this repo.
 
 ---
 

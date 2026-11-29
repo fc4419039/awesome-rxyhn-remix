@@ -17,14 +17,6 @@ WALLPAPER=$(find "$DIR_FONDOS" -maxdepth 1 -type f \( -name "*.png" -o -name "*.
 
 [ -z "$WALLPAPER" ] && exit 0
 
-FULL_PATH="$DIR_FONDOS/$WALLPAPER"
-
-# Verificar si podemos escribir directamente; si no, usar pkexec (diálogo gráfico)
-if touch "$SDDM_BG_DIR/.write_test" 2>/dev/null; then
-    rm -f "$SDDM_BG_DIR/.write_test"
-    cp -f "$FULL_PATH" "$SDDM_BG_FILE"
-else
-    pkexec /bin/sh -c "cp -f '$FULL_PATH' '$SDDM_BG_FILE'"
-fi
+sudo /usr/local/lib/awesome-menu-admin/system-menu-admin.sh sddm-bg "$WALLPAPER" 2>/dev/null
 
 notify-send -i wallpaper "$(t sddm.prompt)" "$(tsub sddm.changed "$WALLPAPER")"

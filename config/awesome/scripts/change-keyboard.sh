@@ -50,7 +50,7 @@ setxkbmap "$layout" 2>/dev/null
 new_kb=$(setxkbmap -query 2>/dev/null | grep "^layout:" | awk '{print $2}')
 notify-send "$(t kb.layout_changed)" "$(tsub kb.layout_current "$new_kb")" -i input-keyboard
 
-sudo localectl set-x11-keymap "$layout" 2>/dev/null
+sudo /usr/local/lib/awesome-menu-admin/system-menu-admin.sh kb "$layout" 2>/dev/null
 if [ $? -eq 0 ]; then
     notify-send "$(t kb.layout_saved)" "$(tsub kb.layout_saved_perm "$layout")" -i input-keyboard
 else
