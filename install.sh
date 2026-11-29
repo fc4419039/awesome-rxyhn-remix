@@ -15,6 +15,31 @@ RED='\033[0;31m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
+FAILURES=0
+mark_failed() { FAILURES=$((FAILURES + 1)); }
+
+case "${1:-}" in
+    --dry-run)
+        DRY_RUN=1
+        echo -e "${CYAN}🔎 Modo dry-run: solo pre-flight; no se escribe nada.${NC}"
+        shift
+        ;;
+    *) DRY_RUN=0 ;;
+esac
+
+backup_target() {
+    local target="$1" stamp
+    [ -e "$target" ] || return 0
+    stamp=$(date +%Y%m%d-%H%M%S)
+    if cp -a -- "$target" "$target.bak.$stamp" 2>/dev/null \
+        || sudo cp -a -- "$target" "$target.bak.$stamp" 2>/dev/null; then
+        echo -e "${GREEN}💾 Respaldo: ${target}.bak.${stamp}${NC}"
+    else
+        echo -e "${YELLOW}⚠️  No se pudo respaldar $target${NC}"
+        mark_failed
+    fi
+}
+
 # Directorio del script: funciona aunque se ejecute desde otra ruta o vía symlink
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]:-$0}")")" && pwd)"
 cd "$SCRIPT_DIR" || echo -e "${RED}⚠ No se pudo entrar a $SCRIPT_DIR; las rutas relativas podrían fallar${NC}"
@@ -65,6 +90,11 @@ esac
 echo -e "${CYAN}Distro detectada: ${DISTRO_NAME:-$DISTRO_ID}${NC}"
 
 echo ""
+
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo -e "${GREEN}✓ Dry-run completado: no se modificó nada.${NC}"
+    exit 0
+fi
 
 # =====================================================================
 # 0️⃣b DETECTAR VM E INSTALAR HERRAMIENTAS DE INVITADO
@@ -851,15 +881,15 @@ echo -e "${YELLOW}📦 Copiando archivos de configuración...${NC}"
 if [ ! -d "config" ]; then
     echo -e "${YELLOW}⚠️  Carpeta 'config' no encontrada. Saltando copia de configuración.${NC}"
 else
-    # Copiar archivos de configuración excluyendo directorios .git
+    backup_target "$HOME/.config/awesome"
     if command -v rsync &> /dev/null; then
         rsync -av --exclude='.git' --exclude='.codebak' config/ ~/.config/ \
-            || echo -e "${YELLOW}⚠️  Falló la copia de config/ a ~/.config/. Continuando...${NC}"
+            || { echo -e "${YELLOW}⚠️  Falló la copia de config/ a ~/.config/. Continuando...${NC}"; mark_failed; }
     else
         echo -e "${YELLOW}  rsync no encontrado, usando cp...${NC}"
         mkdir -p ~/.config 2>/dev/null || true
         cp -r config/. ~/.config/ 2>/dev/null \
-            || echo -e "${YELLOW}⚠️  Falló la copia de config/ a ~/.config/. Continuando...${NC}"
+            || { echo -e "${YELLOW}⚠️  Falló la copia de config/ a ~/.config/. Continuando...${NC}"; mark_failed; }
     fi
     rm -rf ~/.config/awesome/.codebak 2>/dev/null || true
 fi
@@ -878,13 +908,17 @@ fi
 
 # Copiar .Xresources si existe
 if [ -f "misc/.Xresources" ]; then
-    cp misc/.Xresources ~/.Xresources 2>/dev/null || true
+    backup_target "$HOME/.Xresources"
+    cp misc/.Xresources ~/.Xresources 2>/dev/null \
+        || { echo -e "${YELLOW}⚠️  Falló .Xresources${NC}"; mark_failed; }
     echo -e "${GREEN}✓ .Xresources instalado${NC}"
 fi
 
 # Copiar .zprofile si existe (SDDM con zsh lee ~/.zprofile, no ~/.profile)
 if [ -f "misc/.zprofile" ]; then
-    cp misc/.zprofile ~/.zprofile 2>/dev/null || true
+    backup_target "$HOME/.zprofile"
+    cp misc/.zprofile ~/.zprofile 2>/dev/null \
+        || { echo -e "${YELLOW}⚠️  Falló .zprofile${NC}"; mark_failed; }
     echo -e "${GREEN}✓ .zprofile instalado${NC}"
 fi
 
@@ -913,7 +947,9 @@ mkdir -p "${TOUCHEGF_DIR}"
 
 # Copiar configuración del repo al sistema (sobreescribe si ya existe)
 if [ -f "${SCRIPT_DIR}/config/touchegg/touchegg.conf" ]; then
-    cp -f "${SCRIPT_DIR}/config/touchegg/touchegg.conf" "${TOUCHEGF_DIR}/config.conf"
+    backup_target "${TOUCHEGF_DIR}/config.conf"
+    cp -f "${SCRIPT_DIR}/config/touchegg/touchegg.conf" "${TOUCHEGF_DIR}/config.conf" \
+        || { echo -e "  ${YELLOW}⚠️  Falló la configuración de touchegg${NC}"; mark_failed; }
     echo -e "  ${GREEN}✓ Configuración de touchegg copiada${NC}"
 else
     echo -e "  ${YELLOW}⚠  No se encontró config/touchegg/touchegg.conf en el repo${NC}"
@@ -1190,6 +1226,7 @@ if command -v sddm &> /dev/null; then
     # 1) Tema incluido en el repo (sddm-astronaut-theme con estilo sugar-candy ya aplicado)
     if [ -d "$SCRIPT_DIR/sddm/sddm-astronaut-theme" ]; then
         echo -e "${YELLOW}📦 Instalando tema sddm-astronaut-theme desde el repositorio...${NC}"
+        backup_target /usr/share/sddm/themes/sddm-astronaut-theme
         sudo rm -rf /usr/share/sddm/themes/sddm-astronaut-theme
         sudo cp -r "$SCRIPT_DIR/sddm/sddm-astronaut-theme" /usr/share/sddm/themes/sddm-astronaut-theme
         sudo chown -R root:root /usr/share/sddm/themes/sddm-astronaut-theme
@@ -1394,9 +1431,10 @@ if [ -n "$USER" ] && command -v sudo &> /dev/null; then
     if [ -f "$ADMIN_INSTALLER" ]; then
         sudo bash "$ADMIN_INSTALLER" "$USER" \
             && echo -e "${GREEN}✓ Helper y sudoers restringidos instalados${NC}" \
-            || echo -e "${YELLOW}⚠️  No se pudo instalar el helper; ejecútalo manualmente con sudo${NC}"
+            || { echo -e "${YELLOW}⚠️  No se pudo instalar el helper; ejecútalo manualmente con sudo${NC}"; mark_failed; }
     else
         echo -e "${YELLOW}⚠️  Falta $ADMIN_INSTALLER${NC}"
+        mark_failed
     fi
 fi
 
@@ -1503,6 +1541,7 @@ if [ $MISSING -gt 0 ]; then
     echo ""
     echo -e "${YELLOW}⚠️  Paquetes faltantes - instálalos manualmente:${NC}"
     echo -e "   ${CYAN}Ver: docs/deps-$(echo $DISTRO_ID | sed 's/-.*//' ).txt${NC}"
+    FAILURES=$((FAILURES + MISSING))
 fi
 
 echo ""
@@ -1528,3 +1567,11 @@ echo ""
 echo "5. Reinicia tu sesión o presiona Super+Ctrl+R en AwesomeWM"
 echo ""
 echo "════════════════════════════════════════════════════"
+
+if [ "$FAILURES" -gt 0 ]; then
+    echo -e "${YELLOW}⚠️  Instalación terminó con $FAILURES fallo(s). Revisa los avisos.${NC}"
+    exit 1
+fi
+
+echo -e "${GREEN}✓ Instalación completada sin fallos registrados${NC}"
+exit 0

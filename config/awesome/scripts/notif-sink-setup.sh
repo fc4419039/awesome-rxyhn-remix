@@ -5,6 +5,15 @@
 
 set -uo pipefail
 
+log() { echo "[$(date '+%H:%M:%S')] $*"; }
+
+LOCK_FILE="/tmp/notif-sink-setup.lock"
+exec 9>"$LOCK_FILE"
+if ! flock -n 9; then
+    log "Otro notif-sink-setup está corriendo; saliendo"
+    exit 0
+fi
+
 SYSTEM_SINK_NAME="system_sink"
 SYSTEM_SINK_DESC="Sistema"
 NOTIF_SINK_NAME="notifications"
@@ -28,9 +37,6 @@ kill_existing_router() {
     pkill -f "notification-router.sh" 2>/dev/null || true
     pkill -f "pactl subscribe" 2>/dev/null || true
 }
-
-# Helper: log with timestamp
-log() { echo "[$(date '+%H:%M:%S')] $*"; }
 
 # Helper: retry a command with exponential backoff
 retry_cmd() {
@@ -224,7 +230,7 @@ fi
 kill_existing_router
 
 if [ -x "$ROUTER_SCRIPT" ]; then
-    nohup "$ROUTER_SCRIPT" > /dev/null 2>&1 &
+    nohup "$ROUTER_SCRIPT" 9>&- > /dev/null 2>&1 &
     ROUTER_PID=$!
     echo "$ROUTER_PID" > "$ROUTER_PID_FILE"
     log "Lanzado notification-router.sh (PID: $ROUTER_PID)"

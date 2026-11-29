@@ -328,6 +328,9 @@ chmod +x install.sh
 >
 > ⚠️ `sudo` is used for the SDDM theme, fonts, and the restricted system-menu helper.
 > ⚠️ `sudo` se usa para el tema SDDM, las fuentes y el helper restringido del menú del sistema.
+>
+> 🔎 `./install.sh --dry-run` only runs pre-flight checks and writes nothing. A real run backs up `~/.config/awesome`, `.Xresources`, `.zprofile`, the touchegg config and the SDDM theme before overwriting them, and exits non-zero when critical packages or tracked operations fail.
+> 🔎 `./install.sh --dry-run` solo ejecuta pre-flight y no escribe nada. Una ejecución real respalda `~/.config/awesome`, `.Xresources`, `.zprofile`, la config de touchegg y el tema SDDM antes de sobrescribirlos, y termina con código distinto de cero si faltan paquetes críticos o fallan operaciones registradas.
 
 <br>
 
