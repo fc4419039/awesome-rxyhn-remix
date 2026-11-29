@@ -35,7 +35,7 @@ local pop_bar = wibox.widget {
     color = beautiful.bg_accent,
     shape = gears.shape.rounded_bar,
     bar_shape = gears.shape.rounded_bar,
-    forced_height = dpi(2),
+    forced_height = 1,
     forced_width = dpi(120),
     widget = wibox.widget.progressbar
 }
