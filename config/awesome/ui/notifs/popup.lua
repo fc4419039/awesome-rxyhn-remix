@@ -35,7 +35,7 @@ local pop_bar = wibox.widget {
     color = beautiful.bg_accent,
     shape = gears.shape.rounded_bar,
     bar_shape = gears.shape.rounded_bar,
-    forced_height = dpi(8),
+    forced_height = dpi(5),
     forced_width = dpi(120),
     widget = wibox.widget.progressbar
 }
@@ -48,32 +48,115 @@ local pop_label = wibox.widget{
 }
 
 local ICON_DIR = gfs.get_configuration_dir() .. "theme/assets/icons/"
+local icon_dirs = {
+    ICON_DIR,
+    "/usr/share/icons/hicolor/128x128/apps",
+    "/usr/share/icons/hicolor/96x96/apps",
+    "/usr/share/icons/hicolor/64x64/apps",
+    "/usr/share/icons/hicolor/48x48/apps",
+    "/usr/share/icons/hicolor/32x32/apps",
+    "/usr/share/icons/Papirus/64x64/apps",
+    "/usr/share/icons/Papirus/48x48/apps",
+    "/usr/share/icons/Papirus/32x32/apps",
+    "/usr/share/pixmaps"
+}
+local desktop_dirs = {
+    (os.getenv("HOME") or "/tmp") .. "/.local/share/applications",
+    "/usr/share/applications"
+}
 local app_icons = {
-    mpd = "no_music.png",
-    music = "no_music.png",
-    opencode = "opencode.png",
-    ollama = "ollama.png",
-    aider = "aider.png",
-    pacman = "pacman.png",
-    awesome = "awesome.png"
+    ["music player daemon"] = {"mpd", "no_music"},
+    mpd = {"mpd", "no_music"},
+    firefox = {"firefox"},
+    ["firefox-esr"] = {"firefox-esr", "firefox"},
+    spotify = {"spotify-client", "spotify"},
+    ["vlc media player"] = {"vlc"},
+    vlc = {"vlc"},
+    chromium = {"chromium"},
+    ["google-chrome"] = {"google-chrome"},
+    kitty = {"kitty"},
+    opencode = {"opencode"},
+    ollama = {"ollama"},
+    aider = {"aider"}
 }
 local app_colors = {
     beautiful.xcolor9, beautiful.xcolor10, beautiful.xcolor11,
     beautiful.xcolor12, beautiful.xcolor13, beautiful.xcolor14
 }
+local icon_cache = {}
 
 local function app_key(name)
     return (name or ""):lower()
 end
 
-local function app_icon(name)
-    local key = app_key(name)
-    for pattern, file in pairs(app_icons) do
-        if key:find(pattern, 1, true) then
-            return gears.surface.load_uncached(ICON_DIR .. file)
+local function load_icon(base)
+    if not base or base == "" then return nil end
+    if base:sub(1, 1) == "/" then
+        local ok, surface = pcall(gears.surface.load_uncached, base)
+        if ok and surface then return surface end
+    end
+    for _, dir in ipairs(icon_dirs) do
+        for _, ext in ipairs({".png", ".svg", ".xpm"}) do
+            local path = dir:gsub("/$", "") .. "/" .. base .. ext
+            local ok, surface = pcall(gears.surface.load_uncached, path)
+            if ok and surface then return surface end
         end
     end
-    return beautiful.volume_icon
+    return nil
+end
+
+local function desktop_icon(key)
+    for _, dir in ipairs(desktop_dirs) do
+        local list = io.popen("find '" .. dir .. "' -maxdepth 1 -name '*.desktop' 2>/dev/null")
+        if list then
+            for file in list:lines() do
+                local h = io.open(file, "r")
+                if h then
+                    local name, exec, icon
+                    for line in h:lines() do
+                        local v = line:match("^Name=(.*)$")
+                        if v then name = v:lower() end
+                        v = line:match("^Exec=(.*)$")
+                        if v then
+                            local base = v:match("([^/]+)$")
+                            if base then exec = base:lower():gsub("%s.*$", "") end
+                        end
+                        v = line:match("^Icon=(.*)$")
+                        if v then icon = v end
+                    end
+                    h:close()
+                    if icon and (name == key or exec == key or (name and name:find(key, 1, true)) or (exec and exec:find(key, 1, true))) then
+                        list:close()
+                        return icon
+                    end
+                end
+            end
+            list:close()
+        end
+    end
+    return nil
+end
+
+local function app_icon(name)
+    local key = app_key(name)
+    if icon_cache[key] ~= nil then return icon_cache[key] end
+    local candidates = {}
+    for _, base in ipairs(app_icons[key] or {}) do
+        candidates[#candidates + 1] = base
+    end
+    local from_desktop = desktop_icon(key)
+    if from_desktop then candidates[#candidates + 1] = from_desktop end
+    candidates[#candidates + 1] = key:gsub("%s+", "")
+    candidates[#candidates + 1] = key:gsub("[^%w]", "")
+    for _, base in ipairs(candidates) do
+        local surface = load_icon(base)
+        if surface then
+            icon_cache[key] = surface
+            return surface
+        end
+    end
+    icon_cache[key] = gears.surface.load_uncached(ICON_DIR .. "volume.png")
+    return icon_cache[key]
 end
 
 local function app_color(name)
