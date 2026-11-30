@@ -14,11 +14,17 @@ jobs:
       - name: Install Lua
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.4
+          sudo apt-get install -y lua5.4 shellcheck
           sudo ln -sf /usr/bin/lua5.4 /usr/local/bin/lua
           sudo ln -sf /usr/bin/luac5.4 /usr/local/bin/luac
       - name: Lua + Shell + Python syntax
         run: bash config/awesome/scripts/check.sh --syntax "$PWD/config/awesome"
+      - name: ShellCheck (errors)
+        run: |
+          mapfile -t files < <(git ls-files '*.sh')
+          shellcheck -S error "${files[@]}"
+      - name: Installer dry-run
+        run: bash install.sh --dry-run
 
   test:
     name: Unit tests (busted)
