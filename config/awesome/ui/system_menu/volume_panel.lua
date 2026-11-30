@@ -9,10 +9,37 @@ local color_temp_module = require("ui.system_menu.color_temp")
 
 local volume_panel = {}
 local panels = {}
-local slider_active = { count = 0 }
+local slider_active = { count = 0, since = 0 }
 
 local TEMP_PREFS_FILE = (os.getenv("HOME") or "/tmp") .. "/.config/awesome/.color_temp_prefs"
 local TEMP_SCALE_FILE = (os.getenv("HOME") or "/tmp") .. "/.config/awesome/.color_temp_scale"
+local ICON_SCRIPT = gears.filesystem.get_configuration_dir() .. "scripts/volume-active-app.sh"
+local FALLBACK_ICON = gears.filesystem.get_configuration_dir() .. "theme/assets/icons/volume.png"
+local app_icon_cache = {}
+local app_icon_path_cache = {}
+
+local function app_icon_path(name)
+    local key = (name or ""):lower()
+    if app_icon_path_cache[key] ~= nil then return app_icon_path_cache[key] or nil end
+    local safe = key:gsub("[^%w%.%s%-_]", "")
+    local f = io.popen("'" .. ICON_SCRIPT .. "' --icon '" .. safe .. "' 2>/dev/null")
+    local path = f and f:read("*l") or nil
+    if f then f:close() end
+    if not path or path == "" then path = nil end
+    app_icon_path_cache[key] = path or false
+    return path
+end
+
+local function app_icon(name)
+    if app_icon_cache[name or ""] then return app_icon_cache[name or ""] end
+    local path = app_icon_path(name) or FALLBACK_ICON
+    local ok, surface = pcall(gears.surface.load_uncached, path)
+    if not ok or not surface then
+        ok, surface = pcall(gears.surface.load_uncached, FALLBACK_ICON)
+    end
+    if ok and surface then app_icon_cache[name or ""] = surface end
+    return surface
+end
 
 -- Map scale (0-100) to Kelvin (1000-10000)
 local function scale_to_kelvin(scale_val)
@@ -54,7 +81,7 @@ local function get_sink_inputs()
             if current then apps[#apps + 1] = current end
             current = { id = sid, props = {}, vol = 100, muted = false }
         elseif current then
-            local prop_k, prop_v = line:match("^%s+([%w%.]+)%s*=%s*\"(.*)\"")
+            local prop_k, prop_v = line:match("^%s+([%w%.%-]+)%s*=%s*\"(.*)\"")
             if prop_k then
                 current.props[prop_k] = prop_v
             else
@@ -71,17 +98,37 @@ local function get_sink_inputs()
     if current then apps[#apps + 1] = current end
 
     local result = {}
+    local groups = {}
     for _, app in ipairs(apps) do
-        local mname = app.props["media.name"] or ""
-        if not mname:find("^loopback%-") then
-            result[#result + 1] = app
+        local media = app.props["media.name"] or ""
+        local ident = (app.props["application.name"] or "") .. " " ..
+                      (app.props["application.process.binary"] or "") .. " " .. media
+        if not ident:lower():find("loopback") then
+            app.name = app.props["application.name"]
+                or app.props["application.process.binary"]
+                or media
+                or ("App #" .. app.id)
+            local key = (app.name or ""):lower()
+            local group = groups[key]
+            if not group then
+                group = { name = app.name, ids = {}, vol = 0, muted = true, count = 0 }
+                groups[key] = group
+                result[#result + 1] = group
+            end
+            group.ids[#group.ids + 1] = app.id
+            group.vol = group.vol + app.vol
+            group.count = group.count + 1
+            if not app.muted then group.muted = false end
         end
     end
 
+    for _, group in ipairs(result) do
+        group.id = group.ids[1]
+        group.vol = math.floor(group.vol / group.count + 0.5)
+    end
+
     table.sort(result, function(a, b)
-        local na = a.props["application.name"] or ""
-        local nb = b.props["application.name"] or ""
-        return na < nb
+        return (a.name or ""):lower() < (b.name or ""):lower()
     end)
 
     return result
@@ -239,6 +286,7 @@ local function make_brightness_row(panel_w)
     slider:connect_signal("button::press", function()
         dragging = true
         slider_active.count = slider_active.count + 1
+        slider_active.since = os.time()
     end)
     slider:connect_signal("button::release", function()
         dragging = false
@@ -351,6 +399,7 @@ local function make_color_temp_row(panel_w)
     slider:connect_signal("button::press", function()
         dragging = true
         slider_active.count = slider_active.count + 1
+        slider_active.since = os.time()
     end)
     slider:connect_signal("button::release", function()
         dragging = false
@@ -392,8 +441,10 @@ local function make_color_temp_row(panel_w)
     return row_container
 end
 
-local function make_row(name, color, vol, muted, set_vol, toggle_mute)
+local function make_row(name, color, vol, muted, set_vol, toggle_mute, icon_surface, force_color)
     local panel_w = beautiful.dashboard_width or dpi(280)
+    local ui_color = muted and beautiful.xcolor8 or color
+    local bar_color = force_color and color or ui_color
     local name_label = wibox.widget{
         markup = helpers.colorize_text(name, beautiful.xforeground),
         font = beautiful.font_name .. "bold 10",
@@ -405,7 +456,7 @@ local function make_row(name, color, vol, muted, set_vol, toggle_mute)
     }
 
     local value_label = wibox.widget{
-        markup = helpers.colorize_text(vol .. "%", color),
+        markup = helpers.colorize_text(vol .. "%", ui_color),
         font = beautiful.font_name .. "bold 10",
         align = "right",
         valign = "center",
@@ -413,13 +464,26 @@ local function make_row(name, color, vol, muted, set_vol, toggle_mute)
         widget = wibox.widget.textbox
     }
 
-    local mute_icon = wibox.widget{
-        markup = helpers.colorize_text(muted and "" or "", muted and beautiful.xcolor8 or color),
-        font = beautiful.font_name .. "bold 12",
-        align = "center",
-        valign = "center",
-        widget = wibox.widget.textbox
-    }
+    local mute_icon
+    if icon_surface then
+        mute_icon = wibox.widget{
+            image = icon_surface,
+            resize = true,
+            forced_width = dpi(18),
+            forced_height = dpi(18),
+            align = "center",
+            valign = "center",
+            widget = wibox.widget.imagebox
+        }
+    else
+        mute_icon = wibox.widget{
+            markup = helpers.colorize_text(muted and "" or "", ui_color),
+            font = beautiful.font_name .. "bold 12",
+            align = "center",
+            valign = "center",
+            widget = wibox.widget.textbox
+        }
+    end
 
     local mute_btn = wibox.widget{
         {
@@ -445,10 +509,10 @@ local function make_row(name, color, vol, muted, set_vol, toggle_mute)
         bar_shape = helpers.rrect(dpi(4)),
         bar_height = dpi(6),
         bar_color = beautiful.darker_bg,
-        bar_active_color = color,
+        bar_active_color = bar_color,
         handle_shape = gears.shape.circle,
         handle_width = dpi(14),
-        handle_color = color,
+        handle_color = bar_color,
         handle_border_width = 0,
         minimum = 0,
         maximum = 100,
@@ -463,20 +527,21 @@ local function make_row(name, color, vol, muted, set_vol, toggle_mute)
     slider:connect_signal("property::value", function(_, value)
         if row_committing then return end
         local v = math.floor(value + 0.5)
-        value_label.markup = helpers.colorize_text(v .. "%", color)
+        value_label.markup = helpers.colorize_text(v .. "%", ui_color)
         set_vol(v)
     end)
 
     slider:connect_signal("button::press", function()
         row_dragging = true
         slider_active.count = slider_active.count + 1
+        slider_active.since = os.time()
     end)
     slider:connect_signal("button::release", function()
         row_dragging = false
         slider_active.count = math.max(0, slider_active.count - 1)
         row_committing = true
         local v = math.floor(slider:get_value() + 0.5)
-        value_label.markup = helpers.colorize_text(v .. "%", color)
+        value_label.markup = helpers.colorize_text(v .. "%", ui_color)
         set_vol(v)
         -- Bloquear property::value espurios por 300ms para evitar rollback
         gears.timer.start_new(0.3, function()
@@ -715,7 +780,10 @@ local function create_panel(s)
     }
 
 function refresh()
-         if slider_active.count > 0 then return end
+         if slider_active.count > 0 then
+             if os.time() - slider_active.since < 2 then return end
+             slider_active.count = 0
+         end
          update_wifi_color()
          rows_container:reset()
 
@@ -757,7 +825,7 @@ function refresh()
 
         rows_container:add(make_row(
             "Notificaciones",
-            beautiful.xcolor6,
+            beautiful.xcolor5,
             sink_vol("notifications"),
             sink_muted("notifications"),
             function(v)
@@ -793,21 +861,34 @@ function refresh()
             rows_container:add(no_apps)
         else
             for _, app in ipairs(apps) do
-                local name = app.props["application.name"] or app.props["media.name"] or ("App #" .. app.id)
+                local name = app.name
+                local icon = app_icon(name)
                 rows_container:add(make_row(
                     name,
-                    beautiful.xcolor3,
+                    beautiful.xcolor5,
                     app.vol,
                     app.muted,
                     function(v)
-                        awful.spawn.with_shell("pactl set-sink-input-volume " .. app.id .. " " .. v .. "% 2>/dev/null || true")
+                        local cmds = {}
+                        for _, id in ipairs(app.ids) do
+                            cmds[#cmds + 1] = "pactl set-sink-input-volume " .. id .. " " .. v .. "% 2>/dev/null"
+                        end
+                        awful.spawn.with_shell(table.concat(cmds, "; ") .. " || true")
                         awesome.emit_signal("signal::app_volume", v, app.muted, name)
                     end,
                     function()
                         local was_muted = app.muted
-                        awful.spawn.with_shell("pactl set-sink-input-mute " .. app.id .. " toggle 2>/dev/null || true")
-                        awesome.emit_signal("signal::app_volume", app.vol, not was_muted, name)
-                    end
+                        local next_muted = not was_muted
+                        local cmds = {}
+                        for _, id in ipairs(app.ids) do
+                            cmds[#cmds + 1] = "pactl set-sink-input-mute " .. id .. " " ..
+                                (next_muted and "1" or "0") .. " 2>/dev/null"
+                        end
+                        awful.spawn.with_shell(table.concat(cmds, "; ") .. " || true")
+                        awesome.emit_signal("signal::app_volume", app.vol, next_muted, name)
+                    end,
+                    icon,
+                    true
                 ))
             end
         end

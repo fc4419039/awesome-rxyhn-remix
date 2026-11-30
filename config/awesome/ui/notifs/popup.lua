@@ -35,7 +35,7 @@ local pop_bar = wibox.widget {
     color = beautiful.bg_accent,
     shape = gears.shape.rounded_bar,
     bar_shape = gears.shape.rounded_bar,
-    forced_height = 1,
+    forced_height = dpi(32),
     forced_width = dpi(120),
     widget = wibox.widget.progressbar
 }
@@ -74,32 +74,35 @@ local app_icons = {
     vlc = {"vlc"},
     chromium = {"chromium"},
     ["google-chrome"] = {"google-chrome"},
+    opera = {"opera", "opera-gx"},
+    ["opera-beta"] = {"opera-beta", "opera"},
+    ["opera-developer"] = {"opera-developer", "opera"},
     kitty = {"kitty"},
     opencode = {"opencode"},
     ollama = {"ollama"},
     aider = {"aider"}
 }
-local app_colors = {
-    beautiful.xcolor9, beautiful.xcolor10, beautiful.xcolor11,
-    beautiful.xcolor12, beautiful.xcolor13, beautiful.xcolor14
-}
 local icon_cache = {}
+local icon_path_cache = {}
 
 local function app_key(name)
     return (name or ""):lower()
 end
 
-local function load_icon(base)
+local function file_exists(path)
+    local f = io.open(path, "rb")
+    if not f then return false end
+    f:close()
+    return true
+end
+
+local function find_icon_file(base)
     if not base or base == "" then return nil end
-    if base:sub(1, 1) == "/" then
-        local ok, surface = pcall(gears.surface.load_uncached, base)
-        if ok and surface then return surface end
-    end
+    if base:sub(1, 1) == "/" and file_exists(base) then return base end
     for _, dir in ipairs(icon_dirs) do
         for _, ext in ipairs({".png", ".svg", ".xpm"}) do
             local path = dir:gsub("/$", "") .. "/" .. base .. ext
-            local ok, surface = pcall(gears.surface.load_uncached, path)
-            if ok and surface then return surface end
+            if file_exists(path) then return path end
         end
     end
     return nil
@@ -137,9 +140,9 @@ local function desktop_icon(key)
     return nil
 end
 
-local function app_icon(name)
+local function app_icon_path(name)
     local key = app_key(name)
-    if icon_cache[key] ~= nil then return icon_cache[key] end
+    if icon_path_cache[key] ~= nil then return icon_path_cache[key] or nil end
     local candidates = {}
     for _, base in ipairs(app_icons[key] or {}) do
         candidates[#candidates + 1] = base
@@ -149,26 +152,27 @@ local function app_icon(name)
     candidates[#candidates + 1] = key:gsub("%s+", "")
     candidates[#candidates + 1] = key:gsub("[^%w]", "")
     for _, base in ipairs(candidates) do
-        local surface = load_icon(base)
-        if surface then
-            icon_cache[key] = surface
-            return surface
+        local path = find_icon_file(base)
+        if path then
+            icon_path_cache[key] = path
+            return path
         end
     end
-    icon_cache[key] = gears.surface.load_uncached(ICON_DIR .. "volume.png")
-    return icon_cache[key]
+    icon_path_cache[key] = false
+    return nil
 end
 
-local function app_color(name)
+local function app_icon(name)
     local key = app_key(name)
-    if key:find("mpd", 1, true) or key:find("music", 1, true) then
-        return beautiful.xcolor9
+    if icon_cache[key] ~= nil then return icon_cache[key] end
+    local path = app_icon_path(name) or (ICON_DIR .. "volume.png")
+    local ok, surface = pcall(gears.surface.load_uncached, path)
+    if not ok or not surface or surface.width == 0 or surface.height == 0 then
+        ok, surface = pcall(gears.surface.load_uncached, ICON_DIR .. "volume.png")
     end
-    local sum = 0
-    for i = 1, #key do
-        sum = (sum + key:byte(i)) % #app_colors
-    end
-    return app_colors[sum + 1]
+    icon_cache[key] = (ok and surface and surface.width > 0 and surface.height > 0)
+        and surface or gears.surface.load_uncached(ICON_DIR .. "volume.png")
+    return icon_cache[key]
 end
 
 local pop = wibox({
@@ -196,10 +200,12 @@ local pop_content = wibox.widget{
     },
     {
         pop_bar,
-        margins = dpi(20),
+        left = dpi(20),
+        right = dpi(20),
         widget = wibox.container.margin
     },
-    layout = wibox.layout.align.vertical
+    spacing = dpi(24),
+    layout = wibox.layout.fixed.vertical
 }
 
 local pop_stack = pop_content
@@ -232,31 +238,41 @@ local function toggle_pop()
 end
 
 local vol_first_time = true
-awesome.connect_signal("signal::volume", function(value, muted)
-    local icon = beautiful.volume_icon
-    pop_label.markup = helpers.colorize_text("Sistema", beautiful.pop_vol_color)
+local osd_owner = ""
+local osd_owner_at = 0
 
+local function claim_osd(owner)
+    osd_owner = owner
+    osd_owner_at = os.time()
+end
+
+awesome.connect_signal("signal::volume", function(value, muted)
     if vol_first_time then
         vol_first_time = false
-    else
-
-        if muted then
-            local muted_icon = gears.color.recolor_image(beautiful.volume_muted_icon, beautiful.xcolor8)
-            icon = muted_icon
-            pop_bar.color = beautiful.xcolor8
-        else
-            local vol_icon =  gears.color.recolor_image(icon, beautiful.pop_vol_color)
-            icon = vol_icon
-            pop_bar.color = beautiful.pop_vol_color
-        end
-
-        pop_bar.value = value
-        pop_icon.icon.image = icon
-        toggle_pop()
+        return
     end
+
+    claim_osd("volume")
+
+    local color = muted and beautiful.xcolor8 or beautiful.pop_vol_color
+    local icon
+
+    if muted then
+        icon = gears.color.recolor_image(beautiful.volume_muted_icon, beautiful.xcolor8)
+    else
+        icon = gears.color.recolor_image(beautiful.volume_icon, color)
+    end
+
+    pop_bar.color = color
+    pop_label.markup = helpers.colorize_text("Sistema", color)
+    pop_bar.value = value
+    pop_icon.icon.image = icon
+    toggle_pop()
 end)
 
 awesome.connect_signal("signal::notifications_volume", function(value, muted)
+    if osd_owner ~= "notifications" and (os.time() - osd_owner_at) <= 2 then return end
+    claim_osd("notifications")
     local icon = beautiful.notification_bell_icon
     pop_label.markup = helpers.colorize_text("Notificaciones", beautiful.pop_brightness_color)
     if muted then
@@ -272,24 +288,21 @@ awesome.connect_signal("signal::notifications_volume", function(value, muted)
 end)
 
 awesome.connect_signal("signal::app_volume", function(value, muted, name)
+    claim_osd("app")
     local icon = app_icon(name)
-    local color = app_color(name)
-    if muted then
-        icon = gears.color.recolor_image(icon, beautiful.xcolor8)
-        color = beautiful.xcolor8
-    else
-        icon = gears.color.recolor_image(icon, color)
-    end
-    pop_bar.color = color
+    local ui_color = muted and beautiful.xcolor8 or beautiful.xcolor5
+    pop_bar.color = beautiful.xcolor5
     pop_bar.value = value or 0
     pop_icon.icon.image = icon
-    pop_label.markup = helpers.colorize_text(name or "Aplicación", color)
+    pop_label.markup = helpers.colorize_text(name or "Aplicación", ui_color)
     toggle_pop()
 end)
 
 awesome.connect_signal("signal::brightness", function(value)
+    if osd_owner ~= "brightness" and (os.time() - osd_owner_at) <= 2 then return end
+    claim_osd("brightness")
     local icon = beautiful.brightness_icon
-    local color = beautiful.xcolor11
+    local color = beautiful.xcolor5
     pop_label.markup = helpers.colorize_text("Brillo", color)
 
     if value ~= 0 then
@@ -299,7 +312,6 @@ awesome.connect_signal("signal::brightness", function(value)
         local bri_icon = gears.color.recolor_image(icon, beautiful.xcolor8)
         icon = bri_icon
     end
-
 
     pop_bar.value = value
     pop_icon.icon.image = icon
