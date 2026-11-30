@@ -31,10 +31,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Lua + LuaRocks
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y lua5.4 luarocks
+      - uses: luarocks/gh-actions-lua@v11
+        with:
+          luaVersion: "5.4"
+      - uses: luarocks/gh-actions-luarocks@v6
       - name: Install busted
         run: luarocks install --local busted
       - name: Run tests
