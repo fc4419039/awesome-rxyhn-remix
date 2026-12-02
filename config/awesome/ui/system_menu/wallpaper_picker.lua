@@ -136,6 +136,7 @@ end
 
 local function hide()
     M.active = false
+    M.selection_callback = nil
     pcall(awful.keygrabber.stop)
     stop_thumb_timer()
     if M.overlay then
@@ -193,13 +194,20 @@ end
 local function show_menu()
     local wallpapers = get_all_wallpapers()
     if #wallpapers == 0 then
+        M.selection_callback = nil
         naughty.notify({ text = "No hay imagenes en ~/fondos ni en Descargas", timeout = 3 })
         return
     end
 
     local screen = awful.screen.focused()
-    if not screen then return end
+    if not screen then
+        M.selection_callback = nil
+        return
+    end
     local sgeo = screen.geometry
+
+    local select_callback = M.selection_callback
+    local profile_mode = select_callback ~= nil
 
     M.active = true
     ensure_thumbs(wallpapers)
@@ -247,11 +255,15 @@ local function show_menu()
 
         card:buttons(gears.table.join(
             awful.button({}, 1, function()
-                apply_wallpaper(path)
+                if select_callback then
+                    select_callback(path)
+                else
+                    apply_wallpaper(path)
+                end
                 hide()
             end),
             awful.button({}, 3, function()
-                rotate_left(i)
+                if not select_callback then rotate_left(i) end
             end)
         ))
 
@@ -348,47 +360,58 @@ local function show_menu()
         bg = "#0a1419b3",
         shape = helpers.rrect(dpi(14)),
     }
-    local random_bg = action_button("  Random", function()
-        os.remove(cache_file)
-        awful.spawn.with_shell(os.getenv("HOME") .. "/.config/cambiar_fondo.sh")
-        hide()
-        naughty.notify({ text = "Fondo aleatorio activado", timeout = 2 })
-    end)
+    local actions = nil
+    local pinterest_logo = nil
+    if not profile_mode then
+        local random_bg = action_button("  Random", function()
+            os.remove(cache_file)
+            awful.spawn.with_shell(os.getenv("HOME") .. "/.config/cambiar_fondo.sh")
+            hide()
+            naughty.notify({ text = "Fondo aleatorio activado", timeout = 2 })
+        end)
 
-    local pinterest_logo = icon_button("\u{f0d2}", function()
-        hide()
-        awful.spawn.with_shell("xdg-open 'https://www.pinterest.com/search/pins/?q=wallpaper'")
-        naughty.notify({
-            text = "Pinterest abierto: descarga una imagen y vuelve a abrir Wallpaper",
-            timeout = 4,
-        })
-    end)
+        pinterest_logo = icon_button("\u{f0d2}", function()
+            hide()
+            awful.spawn.with_shell("xdg-open 'https://www.pinterest.com/search/pins/?q=wallpaper'")
+            naughty.notify({
+                text = "Pinterest abierto: descarga una imagen y vuelve a abrir Wallpaper",
+                timeout = 4,
+            })
+        end)
 
-    local rotate_bg = action_button("Rotar ←", function()
-        rotate_left(selected)
-    end)
+        local rotate_bg = action_button("Rotar ←", function()
+            rotate_left(selected)
+        end)
+
+        actions = wibox.widget{
+            {
+                random_bg,
+                rotate_bg,
+                layout = wibox.layout.fixed.horizontal,
+                spacing = dpi(10),
+            },
+            widget = wibox.container.place,
+        }
+    end
+
+    local content = wibox.layout.fixed.vertical()
+    content.spacing = dpi(10)
+    content:add(wibox.widget{
+        nil,
+        {
+            markup = "<span font='Bold 14' color='"..fg_color.."'>" ..
+                (profile_mode and "Foto de perfil" or "Wallpaper") .. "</span>",
+            widget = wibox.widget.textbox,
+            align = "center",
+        },
+        pinterest_logo,
+        layout = wibox.layout.align.horizontal,
+    })
+    content:add(scroller)
+    if actions then content:add(actions) end
 
     M.overlay:set_widget(wibox.widget{
-        {
-            {
-                nil,
-                { markup = "<span font='Bold 14' color='"..fg_color.."'>Wallpaper</span>", widget = wibox.widget.textbox, align="center" },
-                pinterest_logo,
-                layout = wibox.layout.align.horizontal,
-            },
-            scroller,
-            {
-                {
-                    random_bg,
-                    rotate_bg,
-                    layout = wibox.layout.fixed.horizontal,
-                    spacing = dpi(10),
-                },
-                widget = wibox.container.place,
-            },
-            layout = wibox.layout.fixed.vertical,
-            spacing = dpi(10),
-        },
+        content,
         margins = dpi(15),
         widget = wibox.container.margin
     })
@@ -402,15 +425,29 @@ local function show_menu()
         elseif key == "Up" or key == "k" then nav(-1)
         elseif key == "Page_Down" then scroll_by(1)
         elseif key == "Page_Up" then scroll_by(-1)
-        elseif key == "Return" then apply_wallpaper(wallpapers[selected]); hide()
-        elseif key == "r" then rotate_left(selected)
+        elseif key == "Return" then
+            if select_callback then select_callback(wallpapers[selected]) else apply_wallpaper(wallpapers[selected]) end
+            hide()
+        elseif key == "r" then
+            if not select_callback then rotate_left(selected) end
         elseif key == "Escape" then hide()
         end
     end)
 end
 
 function M.toggle()
-    if M.active then hide() else show_menu() end
+    if M.active then
+        hide()
+    else
+        M.selection_callback = nil
+        show_menu()
+    end
 end
 
-return { toggle = M.toggle, hide = hide }
+function M.toggle_profile(callback)
+    if M.active then hide() end
+    M.selection_callback = callback
+    show_menu()
+end
+
+return { toggle = M.toggle, toggle_profile = M.toggle_profile, hide = hide }
