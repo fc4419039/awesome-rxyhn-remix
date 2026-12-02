@@ -7,6 +7,10 @@ local naughty = require("naughty")
 local helpers = require("helpers")
 
 local wallpaper_dir = os.getenv("HOME") .. "/fondos"
+local download_dirs = {
+    os.getenv("HOME") .. "/Descargas",
+    os.getenv("HOME") .. "/Downloads",
+}
 local cache_file = os.getenv("HOME") .. "/.cache/wallpaper_fijo.txt"
 local thumb_dir = os.getenv("HOME") .. "/.cache/fondos_thumb"
 
@@ -45,6 +49,49 @@ local function get_wallpapers()
         p:close()
     end
     table.sort(files)
+    return files
+end
+
+local function get_recent_downloads(limit)
+    local found = {}
+    local seen = {}
+    for _, dir in ipairs(download_dirs) do
+        local p = io.popen("find " .. q(dir) ..
+            " -maxdepth 1 -type f -printf '%T@|%p\\n' 2>/dev/null")
+        if p then
+            for line in p:lines() do
+                local ts, path = line:match("^([%d%.]+)|(.+)$")
+                local ext = path and path:match("%.([^%.]+)$")
+                if path and ext and supported_exts[ext:lower()] and not seen[path] then
+                    seen[path] = true
+                    found[#found + 1] = { path = path, ts = tonumber(ts) or 0 }
+                end
+            end
+            p:close()
+        end
+    end
+    table.sort(found, function(a, b)
+        if a.ts == b.ts then return a.path < b.path end
+        return a.ts > b.ts
+    end)
+    local files = {}
+    for i = 1, math.min(#found, limit) do
+        files[#files + 1] = found[i].path
+    end
+    return files
+end
+
+local function get_all_wallpapers()
+    local files = {}
+    local seen = {}
+    local function add(path)
+        if not seen[path] then
+            seen[path] = true
+            files[#files + 1] = path
+        end
+    end
+    for _, path in ipairs(get_recent_downloads(20)) do add(path) end
+    for _, path in ipairs(get_wallpapers()) do add(path) end
     return files
 end
 
@@ -104,10 +151,49 @@ local function apply_wallpaper(path)
     naughty.notify({ text = "Fondo aplicado", timeout = 2 })
 end
 
+local function action_button(label, on_click)
+    local text = wibox.widget {
+        markup = helpers.colorize_text(label, fg_color),
+        font = beautiful.font_name .. "10",
+        align = "center",
+        valign = "center",
+        forced_width = dpi(120),
+        forced_height = dpi(32),
+        widget = wibox.widget.textbox,
+    }
+    local bg = wibox.container.background()
+    bg:set_widget(text)
+    bg.bg = surface_color
+    bg.shape = helpers.rrect(dpi(6))
+    bg:connect_signal("mouse::enter", function() bg.bg = "#252840" end)
+    bg:connect_signal("mouse::leave", function() bg.bg = surface_color end)
+    bg:buttons(gears.table.join(awful.button({}, 1, on_click)))
+    return bg
+end
+
+local function icon_button(glyph, on_click)
+    local text = wibox.widget {
+        markup = "<span font='" .. beautiful.font_name .. "18' color='#e60023'>" .. glyph .. "</span>",
+        align = "center",
+        valign = "center",
+        forced_width = dpi(30),
+        forced_height = dpi(30),
+        widget = wibox.widget.textbox,
+    }
+    local bg = wibox.container.background()
+    bg:set_widget(text)
+    bg.bg = "#00000000"
+    bg.shape = helpers.rrect(dpi(6))
+    bg:connect_signal("mouse::enter", function() bg.bg = "#252840" end)
+    bg:connect_signal("mouse::leave", function() bg.bg = "#00000000" end)
+    bg:buttons(gears.table.join(awful.button({}, 1, on_click)))
+    return bg
+end
+
 local function show_menu()
-    local wallpapers = get_wallpapers()
+    local wallpapers = get_all_wallpapers()
     if #wallpapers == 0 then
-        naughty.notify({ text = "No hay imagenes en ~/fondos", timeout = 3 })
+        naughty.notify({ text = "No hay imagenes en ~/fondos ni en Descargas", timeout = 3 })
         return
     end
 
@@ -126,6 +212,7 @@ local function show_menu()
 
     local cards = {}
     local selected = 1
+    local rotate_left
 
     for i, path in ipairs(wallpapers) do
         local tp = thumb_for(path)
@@ -162,6 +249,9 @@ local function show_menu()
             awful.button({}, 1, function()
                 apply_wallpaper(path)
                 hide()
+            end),
+            awful.button({}, 3, function()
+                rotate_left(i)
             end)
         ))
 
@@ -174,6 +264,31 @@ local function show_menu()
             card.thumb_widget.image = card.thumb_path
             card.loaded = true
         end
+    end
+
+    rotate_left = function(i)
+        local path = wallpapers[i]
+        if not path then return end
+        local tp = thumb_for(path)
+        local cmd = "mogrify -auto-orient -rotate -90 -orient TopLeft " .. q(path) ..
+            " && convert " .. q(path) .. " -thumbnail 320x180 -strip -quality 82 " .. q(tp)
+        awful.spawn.easy_async_with_shell(cmd, function(_, stderr, _, exitcode)
+            if exitcode == 0 then
+                local card = cards[i]
+                if card then
+                    card.thumb_widget.image = nil
+                    card.thumb_widget.image = tp
+                    card.loaded = true
+                end
+                naughty.notify({ text = "Imagen rotada a la izquierda", timeout = 2 })
+            else
+                naughty.notify({
+                    title = "No se pudo rotar",
+                    text = (stderr ~= "" and stderr) or "Error de ImageMagick",
+                    timeout = 4,
+                })
+            end
+        end)
     end
 
     local scroll_offset = 0
@@ -233,40 +348,46 @@ local function show_menu()
         bg = "#0a1419b3",
         shape = helpers.rrect(dpi(14)),
     }
-    local random_btn = wibox.widget {
-        markup = helpers.colorize_text("  Random", fg_color),
-        font = beautiful.font_name .. "10",
-        align = "center",
-        valign = "center",
-        forced_width = dpi(120),
-        forced_height = dpi(32),
-        widget = wibox.widget.textbox,
-    }
-    local random_bg = wibox.container.background()
-    random_bg:set_widget(random_btn)
-    random_bg.bg = surface_color
-    random_bg.shape = helpers.rrect(dpi(6))
-    random_bg:connect_signal("mouse::enter", function() random_bg.bg = "#252840" end)
-    random_bg:connect_signal("mouse::leave", function() random_bg.bg = surface_color end)
-    random_bg:buttons(gears.table.join(
-        awful.button({}, 1, function()
-            os.remove(cache_file)
-            awful.spawn.with_shell(os.getenv("HOME") .. "/.config/cambiar_fondo.sh")
-            hide()
-            naughty.notify({ text = "Fondo aleatorio activado", timeout = 2 })
-        end)
-    ))
+    local random_bg = action_button("  Random", function()
+        os.remove(cache_file)
+        awful.spawn.with_shell(os.getenv("HOME") .. "/.config/cambiar_fondo.sh")
+        hide()
+        naughty.notify({ text = "Fondo aleatorio activado", timeout = 2 })
+    end)
+
+    local pinterest_logo = icon_button("\u{f0d2}", function()
+        hide()
+        awful.spawn.with_shell("xdg-open 'https://www.pinterest.com/search/pins/?q=wallpaper'")
+        naughty.notify({
+            text = "Pinterest abierto: descarga una imagen y vuelve a abrir Wallpaper",
+            timeout = 4,
+        })
+    end)
+
+    local rotate_bg = action_button("Rotar ←", function()
+        rotate_left(selected)
+    end)
 
     M.overlay:set_widget(wibox.widget{
         {
-            { markup = "<span font='Bold 14' color='"..fg_color.."'>Wallpaper</span>", widget = wibox.widget.textbox, align="center" },
+            {
+                nil,
+                { markup = "<span font='Bold 14' color='"..fg_color.."'>Wallpaper</span>", widget = wibox.widget.textbox, align="center" },
+                pinterest_logo,
+                layout = wibox.layout.align.horizontal,
+            },
             scroller,
             {
-                random_bg,
+                {
+                    random_bg,
+                    rotate_bg,
+                    layout = wibox.layout.fixed.horizontal,
+                    spacing = dpi(10),
+                },
                 widget = wibox.container.place,
             },
             layout = wibox.layout.fixed.vertical,
-            spacing = dpi(10)
+            spacing = dpi(10),
         },
         margins = dpi(15),
         widget = wibox.container.margin
@@ -282,6 +403,7 @@ local function show_menu()
         elseif key == "Page_Down" then scroll_by(1)
         elseif key == "Page_Up" then scroll_by(-1)
         elseif key == "Return" then apply_wallpaper(wallpapers[selected]); hide()
+        elseif key == "r" then rotate_left(selected)
         elseif key == "Escape" then hide()
         end
     end)
