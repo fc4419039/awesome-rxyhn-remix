@@ -18,6 +18,7 @@ acpi                           # Battery info
 acpid                          # ACPI daemon
 wireless-tools                 # iwconfig
 jq                             # JSON processor
+sqlite3                        # Historial de descargas de navegadores
 inotify-tools                  # inotifywait
 polkit-gnome                   # Polkit agent GUI
 xdotool                        # X11 automation

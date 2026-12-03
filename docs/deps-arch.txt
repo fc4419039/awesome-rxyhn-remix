@@ -25,6 +25,7 @@ wireless_tools                 # iwconfig, etc.
 wget                           # HTTP downloader (used by install.sh)
 curl                           # HTTP client
 jq                             # JSON processor
+sqlite                         # Historial de descargas de navegadores
 inotify-tools                  # inotifywait
 polkit-gnome                   # Polkit agent GUI
 xdotool                        # X11 automation

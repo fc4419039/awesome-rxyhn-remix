@@ -19,6 +19,16 @@ local chromium_bases = {
     ".config/BraveSoftware",
     ".config/microsoft-edge",
     ".config/vivaldi",
+    ".var/app/com.google.Chrome/config/google-chrome",
+    ".var/app/org.chromium.Chromium/config/chromium",
+    ".var/app/com.brave.Browser/config/BraveSoftware",
+    ".var/app/com.opera.Opera/config/opera",
+}
+local firefox_bases = {
+    ".mozilla/firefox",
+    ".librewolf",
+    ".waterfox",
+    ".var/app/org.mozilla.firefox/.mozilla/firefox",
 }
 local cache_file = os.getenv("HOME") .. "/.cache/wallpaper_fijo.txt"
 local thumb_dir = os.getenv("HOME") .. "/.cache/fondos_thumb"
@@ -61,7 +71,7 @@ local function get_wallpapers()
     return files
 end
 
-local pinterest_history_query = [[
+local pinterest_chromium_query = [[
 SELECT target_path || char(9) || MAX(start_time)
 FROM downloads
 WHERE state = 1
@@ -77,6 +87,16 @@ WHERE state = 1
 GROUP BY target_path
 ]]
 
+local pinterest_firefox_query = [[
+SELECT p.url || char(9) || a.content || char(9) || MAX(a.dateAdded)
+FROM moz_annos a
+JOIN moz_anno_attributes n ON n.id = a.anno_attribute_id
+JOIN moz_places p ON p.id = a.place_id
+WHERE n.name = 'downloads/destinationFileURI'
+  AND lower(p.url) LIKE '%pinterest.%'
+GROUP BY a.content
+]]
+
 local function in_download_dir(path)
     for _, dir in ipairs(download_dirs) do
         if path:sub(1, #dir + 1) == dir .. "/" then return true end
@@ -84,12 +104,12 @@ local function in_download_dir(path)
     return false
 end
 
-local function get_pinterest_history_dbs()
+local function get_history_dbs(bases, filename, depth)
     local dbs = {}
     local home = os.getenv("HOME")
-    for _, base in ipairs(chromium_bases) do
+    for _, base in ipairs(bases) do
         local p = io.popen("find " .. q(home .. "/" .. base) ..
-            " -maxdepth 4 -type f -name History 2>/dev/null")
+            " -maxdepth " .. depth .. " -type f -name " .. q(filename) .. " 2>/dev/null")
         if p then
             for path in p:lines() do
                 dbs[#dbs + 1] = path
@@ -100,25 +120,59 @@ local function get_pinterest_history_dbs()
     return dbs
 end
 
+local function query_history_db(db, query, on_line)
+    local uri = "file:" .. db .. "?mode=ro&nolock=1"
+    local p = io.popen("sqlite3 -readonly -noheader " .. q(uri) ..
+        " " .. q(query) .. " 2>/dev/null")
+    if p then
+        for line in p:lines() do
+            on_line(line)
+        end
+        p:close()
+    end
+end
+
+local function url_decode(value)
+    return value:gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16))
+    end)
+end
+
+local function file_uri_to_path(uri)
+    if not uri:match("^file://") then return nil end
+    local path = uri:gsub("^file://", "")
+    path = path:gsub("^localhost/", "/")
+    return url_decode(path)
+end
+
+local function add_download(found, seen, path, ts)
+    local ext = path and path:match("%.([^%.]+)$")
+    if not path or not in_download_dir(path) or not ext or
+        not supported_exts[ext:lower()] or seen[path] then
+        return
+    end
+    seen[path] = true
+    found[#found + 1] = { path = path, ts = ts or 0 }
+end
+
 local function get_pinterest_downloads(limit)
     local found = {}
     local seen = {}
-    for _, db in ipairs(get_pinterest_history_dbs()) do
-        local uri = "file:" .. db .. "?mode=ro&nolock=1"
-        local p = io.popen("sqlite3 -readonly -noheader " .. q(uri) ..
-            " " .. q(pinterest_history_query) .. " 2>/dev/null")
-        if p then
-            for line in p:lines() do
-                local path, ts = line:match("^(.+)\t(%d+)$")
-                local ext = path and path:match("%.([^%.]+)$")
-                if path and in_download_dir(path) and ext and
-                    supported_exts[ext:lower()] and not seen[path] then
-                    seen[path] = true
-                    found[#found + 1] = { path = path, ts = tonumber(ts) or 0 }
-                end
+    for _, db in ipairs(get_history_dbs(chromium_bases, "History", 5)) do
+        query_history_db(db, pinterest_chromium_query, function(line)
+            local path, ts = line:match("^(.+)\t(%d+)$")
+            if path then
+                add_download(found, seen, path, tonumber(ts) / 1000000 - 11644473600)
             end
-            p:close()
-        end
+        end)
+    end
+    for _, db in ipairs(get_history_dbs(firefox_bases, "places.sqlite", 3)) do
+        query_history_db(db, pinterest_firefox_query, function(line)
+            local _, uri, ts = line:match("^(.+)\t(.+)\t(%d+)$")
+            if uri then
+                add_download(found, seen, file_uri_to_path(uri), tonumber(ts) / 1000000)
+            end
+        end)
     end
     table.sort(found, function(a, b)
         if a.ts == b.ts then return a.path < b.path end

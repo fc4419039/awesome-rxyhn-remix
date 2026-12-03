@@ -25,6 +25,7 @@ acpi                           # acpi
 acpid                          # acpid
 wireless-tools                 # wireless_tools
 jq                             # jq
+sqlite                         # sqlite
 inotify-tools                  # inotify-tools
 polkit-gnome                   # polkit-gnome
 xdotool                        # xdotool
