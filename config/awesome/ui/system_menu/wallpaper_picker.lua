@@ -11,6 +11,15 @@ local download_dirs = {
     os.getenv("HOME") .. "/Descargas",
     os.getenv("HOME") .. "/Downloads",
 }
+local chromium_bases = {
+    ".config/opera-gx",
+    ".config/opera",
+    ".config/google-chrome",
+    ".config/chromium",
+    ".config/BraveSoftware",
+    ".config/microsoft-edge",
+    ".config/vivaldi",
+}
 local cache_file = os.getenv("HOME") .. "/.cache/wallpaper_fijo.txt"
 local thumb_dir = os.getenv("HOME") .. "/.cache/fondos_thumb"
 
@@ -52,17 +61,58 @@ local function get_wallpapers()
     return files
 end
 
-local function get_recent_downloads(limit)
+local pinterest_history_query = [[
+SELECT target_path || char(9) || MAX(start_time)
+FROM downloads
+WHERE state = 1
+  AND (
+    lower(tab_url) LIKE '%pinterest.%'
+    OR lower(tab_referrer_url) LIKE '%pinterest.%'
+    OR lower(site_url) LIKE '%pinterest.%'
+    OR EXISTS (
+      SELECT 1 FROM downloads_url_chains c
+      WHERE c.id = downloads.id AND lower(c.url) LIKE '%pinterest.%'
+    )
+  )
+GROUP BY target_path
+]]
+
+local function in_download_dir(path)
+    for _, dir in ipairs(download_dirs) do
+        if path:sub(1, #dir + 1) == dir .. "/" then return true end
+    end
+    return false
+end
+
+local function get_pinterest_history_dbs()
+    local dbs = {}
+    local home = os.getenv("HOME")
+    for _, base in ipairs(chromium_bases) do
+        local p = io.popen("find " .. q(home .. "/" .. base) ..
+            " -maxdepth 4 -type f -name History 2>/dev/null")
+        if p then
+            for path in p:lines() do
+                dbs[#dbs + 1] = path
+            end
+            p:close()
+        end
+    end
+    return dbs
+end
+
+local function get_pinterest_downloads(limit)
     local found = {}
     local seen = {}
-    for _, dir in ipairs(download_dirs) do
-        local p = io.popen("find " .. q(dir) ..
-            " -maxdepth 1 -type f -printf '%T@|%p\\n' 2>/dev/null")
+    for _, db in ipairs(get_pinterest_history_dbs()) do
+        local uri = "file:" .. db .. "?mode=ro&nolock=1"
+        local p = io.popen("sqlite3 -readonly -noheader " .. q(uri) ..
+            " " .. q(pinterest_history_query) .. " 2>/dev/null")
         if p then
             for line in p:lines() do
-                local ts, path = line:match("^([%d%.]+)|(.+)$")
+                local path, ts = line:match("^(.+)\t(%d+)$")
                 local ext = path and path:match("%.([^%.]+)$")
-                if path and ext and supported_exts[ext:lower()] and not seen[path] then
+                if path and in_download_dir(path) and ext and
+                    supported_exts[ext:lower()] and not seen[path] then
                     seen[path] = true
                     found[#found + 1] = { path = path, ts = tonumber(ts) or 0 }
                 end
@@ -90,7 +140,7 @@ local function get_all_wallpapers()
             files[#files + 1] = path
         end
     end
-    for _, path in ipairs(get_recent_downloads(20)) do add(path) end
+    for _, path in ipairs(get_pinterest_downloads(20)) do add(path) end
     for _, path in ipairs(get_wallpapers()) do add(path) end
     return files
 end
@@ -195,7 +245,7 @@ local function show_menu()
     local wallpapers = get_all_wallpapers()
     if #wallpapers == 0 then
         M.selection_callback = nil
-        naughty.notify({ text = "No hay imagenes en ~/fondos ni en Descargas", timeout = 3 })
+        naughty.notify({ text = "No hay imágenes en ~/fondos ni descargas de Pinterest", timeout = 3 })
         return
     end
 
